@@ -91,7 +91,25 @@ qBittorrent and turns the exit node off briefly.
 4. Optional, to watch while downloading: create a key in **Dashboard > API Keys** and put it in
    `.env` as `JELLYFIN_API_KEY`. Then run `docker compose up -d`.
 
-### 7. Final check
+### 7. Remote support (optional)
+
+Ask whether anyone needs to reach the server from elsewhere, and who: the user themselves, or someone
+with their own Tailscale account. Then follow **Remote support** in README.md, case A or B.
+
+- First check how the user is connected: `echo "$SSH_CONNECTION"`. If the client address is in
+  `100.64.0.0/10`, they are on the tailnet, and changing `--ssh` will hang their session. Have them
+  use the LAN or a keyboard.
+- **User** runs every `sudo tailscale` command and does the admin console steps. Never ask them to
+  paste an auth key in the chat; `sudo tailscale up` without one prints a sign-in link.
+- If an exit node is in use, don't have them run `tailscale up` with other flags; use
+  `tailscale set`, which changes only the setting it is given.
+- Don't add an SSH key, share the server or widen the tailnet policy unless the user asked for it
+  and named the person.
+- Verify with `tailscale status` and
+  `tailscale debug prefs | grep -E 'RunSSH|ExitNodeAllowLANAccess'`. The user tests from another
+  network.
+
+### 8. Final check
 
 Have the user add a torrent they have the right to download, such as a Linux ISO, or a Creative
 Commons film to see it in Jellyfin. Without printing credentials, check its category, path and
@@ -102,7 +120,8 @@ docker compose exec qbittorrent sh -c 'curl -s "localhost:$WEBUI_PORT/api/v2/tor
   jq -c ".[] | {name, category, save_path, state, seq_dl}"'
 ```
 
-Finish with a short summary: the two links, what was skipped, and the update command.
+Finish with a short summary: the two links, who has remote access, what was skipped, and the update
+command.
 
 ## Working on the code
 

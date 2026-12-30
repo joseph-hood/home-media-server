@@ -15,7 +15,8 @@ Developed on Ubuntu Server 26.04 (x86-64); other systemd distributions should wo
 
 **Contents:** [Requirements](#requirements) · [Install](#install) ·
 [Guided install with Claude Code](#guided-install-with-claude-code) · [Daily use](#daily-use) ·
-[Settings](#settings) · [VPN and kill switch](#vpn-and-kill-switch) · [Security](#security) ·
+[Settings](#settings) · [VPN and kill switch](#vpn-and-kill-switch) ·
+[Remote support](#remote-support) · [Security](#security) ·
 [Maintenance](#maintenance) · [Troubleshooting](#troubleshooting) · [How it works](#how-it-works)
 
 ## Requirements
@@ -134,10 +135,84 @@ Check which address qBittorrent uses:
 docker compose exec qbittorrent curl -s https://1.1.1.1/cdn-cgi/trace | grep '^ip='
 ```
 
+## Remote support
+
+[Tailscale](https://tailscale.com) puts the server on a private network (a *tailnet*), so it can be
+maintained from anywhere without opening ports on the router. It works with or without the exit
+node and kill switch above.
+
+**Do this from the server's keyboard or over the LAN,** so a mistake can't lock you out.
+
+### 1. Join the tailnet
+
+Skip this if the server already uses Tailscale.
+
+```bash
+curl -fsSL https://tailscale.com/install.sh | sh
+sudo tailscale up          # prints a link: open it and sign in
+tailscale status           # the server should be listed
+```
+
+Sign in with the account of whoever will maintain the server. If that's not the owner of the
+server, both should agree to it: that account controls the server's remote access.
+
+### 2. Stop the key from expiring
+
+By default, a device has to sign in again after 180 days, and until then it drops off the tailnet.
+In the [admin console](https://login.tailscale.com/admin/machines), open the server's menu and
+choose **Disable Key Expiry**.
+
+### 3. Choose who gets in
+
+**A. You, from your own devices.** Turn on Tailscale SSH, which needs no SSH keys or passwords:
+
+```bash
+sudo tailscale set --ssh
+```
+
+Then install Tailscale on your laptop, sign in with the same account, and run `ssh USER@SERVER`,
+where `USER` is your user on the server and `SERVER` its name in `tailscale status`. Tailscale's
+default policy lets you reach only your own devices this way, and may ask you to confirm in a
+browser. If you have changed your policy, it needs an
+[SSH rule](https://tailscale.com/kb/1193/tailscale-ssh).
+
+**B. Someone with their own Tailscale account.** Share just this server, not your whole tailnet:
+
+1. In the admin console, open the server's menu, choose **Share**, and send them the invite. Leave
+   **Allow use as an exit node** off.
+2. Leave Tailscale SSH off (`sudo tailscale set --ssh=false`), so the server's normal SSH answers.
+   Sharing with Tailscale SSH on needs extra policy rules.
+3. Make sure OpenSSH is installed (`openssh-server` on Debian and Ubuntu). Ask for their **public**
+   SSH key, and add it as one line to `~/.ssh/authorized_keys` on the server.
+4. They connect with `ssh USER@SERVER_TAILNET_IP`. `tailscale ip -4` on the server shows the address.
+
+Only share with people you trust. Your user can control Docker, which is equivalent to full control
+of the server. Unless you restrict it in your policy, they can also reach its other ports.
+
+### 4. Test it
+
+From a phone's mobile data or another network, with Tailscale on:
+
+- `ssh USER@SERVER` logs in.
+- `http://SERVER:8096` opens Jellyfin and `http://SERVER:8080` opens qBittorrent (or your ports
+  from `.env`). In case B, use the tailnet address instead of the name.
+
+Then reboot the server once and test again, so you know it comes back by itself.
+
+### Ending access
+
+- **A:** `sudo tailscale set --ssh=false`, or remove your device in the admin console.
+- **B:** open **Share** for the server in the admin console and revoke the invite, then delete their
+  line from `~/.ssh/authorized_keys`.
+- **Everything:** `sudo tailscale logout` takes the server off the tailnet. This also ends the exit
+  node, so with the kill switch on, containers lose internet access.
+
+Run these from the LAN: they can cut off the connection you are using.
+
 ## Security
 
-- Don't forward the qBittorrent WebUI port on your router. For remote access use a VPN such as
-  Tailscale.
+- Don't forward SSH or the web ports on your router. Use a tailnet for
+  [remote support](#remote-support) instead.
 - Docker's published ports bypass `ufw` rules.
 - `.env` and `qbittorrent/config/` hold credentials. Both are ignored by git.
 
@@ -168,6 +243,7 @@ folder. Your media stays in `MEDIA_DIR`.
 | Unfinished files don't appear | Check `JELLYFIN_API_KEY`, and that the category is `movies` or `tv`. Only torrents added after setting the key are covered |
 | Playback stutters | The server is probably converting video its GPU can't handle. Use a client that plays the original format |
 | Downloads stalled, kill switch on | The VPN is probably down. `sudo bash killswitch.sh status` shows blocked packets |
+| Server gone from the tailnet | Its key may have expired. From the LAN or a keyboard: `sudo tailscale up --force-reauth` |
 | Web pages unreachable from the LAN | With Tailscale, set `--exit-node-allow-lan-access=true` |
 
 **Lost the qBittorrent password?** This clears it, and qBittorrent logs a temporary one:
