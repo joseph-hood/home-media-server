@@ -1,0 +1,8 @@
+# Intel/AMD hardware transcoding (VA-API / Quick Sync). Enabled through COMPOSE_FILE in .env.
+services:
+  jellyfin:
+    devices:
+      - /dev/dri:/dev/dri
+    group_add:
+      - "${RENDER_GID}"
+      - "${VIDEO_GID}"

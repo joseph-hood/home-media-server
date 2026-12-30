@@ -1,0 +1,40 @@
+# Settings come from .env (created by setup.sh, documented in .env.example).
+name: home-media-server
+
+services:
+  jellyfin:
+    image: jellyfin/jellyfin:latest
+    restart: unless-stopped
+    user: "${PUID}:${PGID}"
+    ports:
+      - "${JELLYFIN_PORT:-8096}:8096"
+      - "7359:7359/udp"           # client auto-discovery on the LAN
+    environment:
+      TZ: ${TZ}
+      JELLYFIN_PublishedServerUrl: http://${SERVER_IP}:${JELLYFIN_PORT:-8096}
+    volumes:
+      - ./jellyfin/config:/config
+      - ./jellyfin/cache:/cache
+      - ${MEDIA_DIR}:/media:ro
+
+  qbittorrent:
+    image: lscr.io/linuxserver/qbittorrent:latest
+    restart: unless-stopped
+    cpu_shares: 256               # yield CPU to Jellyfin when busy
+    mem_limit: ${QBT_MEM_LIMIT:-1g}
+    ports:
+      - "${QBT_WEBUI_PORT:-8080}:${QBT_WEBUI_PORT:-8080}"
+      - "${TORRENT_PORT:-6881}:${TORRENT_PORT:-6881}"
+      - "${TORRENT_PORT:-6881}:${TORRENT_PORT:-6881}/udp"
+    environment:
+      TZ: ${TZ}
+      PUID: ${PUID}
+      PGID: ${PGID}
+      UMASK: "002"
+      WEBUI_PORT: ${QBT_WEBUI_PORT:-8080}
+      TORRENTING_PORT: ${TORRENT_PORT:-6881}
+      JELLYFIN_API_KEY: ${JELLYFIN_API_KEY:-}
+    volumes:
+      - ./qbittorrent/config:/config
+      - ./qbittorrent/scripts:/scripts:ro
+      - ${MEDIA_DIR}:/media       # same paths as Jellyfin, but writable

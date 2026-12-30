@@ -1,0 +1,11 @@
+# Local settings (created by setup.sh)
+.env
+compose.override.yaml
+CLAUDE.local.md
+
+# App data: settings, databases, credentials
+/jellyfin/
+/qbittorrent/config/
+
+*.key
+*.pem
